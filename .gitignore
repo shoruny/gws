@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+
+# Environment files (keep the example template)
+.env
+.env.*
+!.env.example
+
+# Local configuration (contains secrets)
+config.yaml
+
+# Logs
+*.log
+
+.DS_Store

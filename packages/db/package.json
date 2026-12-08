@@ -1,0 +1,29 @@
+{
+  "name": "@gws/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GWS 数据层：MikroORM 配置、实体与迁移（可被多个 app 复用）",
+  "exports": {
+    ".": "./src/index.ts",
+    "./entities": "./src/entities/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "bun src/scripts/migrate.ts up",
+    "db:migrate:status": "bun src/scripts/migrate.ts status",
+    "db:seed": "bun src/scripts/seed-admin.ts"
+  },
+  "dependencies": {
+    "@gws/config": "workspace:*",
+    "@gws/shared": "workspace:*",
+    "@mikro-orm/core": "^6.6.20",
+    "@mikro-orm/migrations": "^6.6.20",
+    "@mikro-orm/postgresql": "^6.6.20",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^5.9.2"
+  }
+}

@@ -1,0 +1,40 @@
+# GWS 配置模板
+#
+# 用法：
+#   cp packages/config/config.example.yaml packages/config/config.yaml
+#
+# 敏感项（database.url、auth.jwtSecret、security.appMasterKey）建议通过
+# packages/config/.env.local 或部署平台环境变量提供，环境变量优先级最高：
+#   DATABASE_URL / GWS_DATABASE_URL
+#   JWT_SECRET / GWS_JWT_SECRET
+#   APP_MASTER_KEY / GWS_APP_MASTER_KEY
+#
+# 注意：config.yaml 已被 .gitignore 忽略，不要提交真实密钥。
+
+server:
+  # 监听端口（环境变量：GWS_SERVER_PORT）
+  port: 3000
+  # 允许的前端来源（环境变量：GWS_SERVER_CORS_ORIGIN）
+  corsOrigin: http://localhost:5173
+
+database:
+  # PostgreSQL 连接串（环境变量：GWS_DATABASE_URL 或 DATABASE_URL）
+  url: postgresql://gws:<password>@dpanel.xlucky.org:35432/gws?sslmode=prefer
+  # 打印 SQL 调试日志（环境变量：GWS_DATABASE_DEBUG）
+  debug: false
+
+auth:
+  # JWT 密钥，至少 32 个字符（环境变量：GWS_JWT_SECRET 或 JWT_SECRET）
+  jwtSecret: CHANGE_ME_TO_A_RANDOM_32_PLUS_CHARACTER_SECRET
+  # access token 有效期：30m / 2h / 7d，或正整数秒（环境变量：GWS_ACCESS_TOKEN_TTL）
+  accessTokenTtl: 2h
+
+security:
+  # AES-256-GCM 主密钥，32 字节 Base64 或 64 位 Hex（环境变量：GWS_APP_MASTER_KEY 或 APP_MASTER_KEY）
+  appMasterKey: CHANGE_ME_TO_32_BYTE_BASE64_OR_HEX
+  # 仅本地开发可设为 true 以允许 http:// 的 notify_url（环境变量：GWS_ALLOW_INSECURE_NOTIFY_URL）
+  allowInsecureNotifyUrl: false
+
+web:
+  # 前端请求 API 的基础路径（环境变量：GWS_WEB_API_BASE_URL）
+  apiBaseUrl: /api/v1

@@ -1,0 +1,22 @@
+{
+  "name": "@gws/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GWS 统一配置加载与校验（YAML + 环境变量覆盖）",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yaml": "^2.8.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "typescript": "^5.9.2"
+  }
+}
