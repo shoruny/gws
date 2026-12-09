@@ -9,7 +9,9 @@
     "bun": ">=1.4"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @gws/server --filter @gws/web dev",
+    "dev:https": "node scripts/dev-gateway.mjs",
+    "dev:services": "pnpm --parallel --filter @gws/server --filter @gws/web dev",
+    "dev": "concurrently -n \"HTTPS,SERVER,WEB\" -c \"green,yellow,blue\" \"pnpm dev:https\" \"pnpm dev:services\"",
     "dev:server": "pnpm --filter @gws/server dev",
     "dev:web": "pnpm --filter @gws/web dev",
     "build": "pnpm -r --if-present build",
@@ -21,6 +23,8 @@
     "db:seed": "pnpm --filter @gws/db db:seed"
   },
   "devDependencies": {
+    "concurrently": "^10.1.0",
+    "http-proxy-middleware": "^4.2.2",
     "typescript": "^5.9.2",
     "vue-tsc": "^3.4.1"
   }
