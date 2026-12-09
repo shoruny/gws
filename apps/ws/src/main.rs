@@ -1,12 +1,19 @@
 //! GWS WebSocket 服务入口（Phase 1：项目脚手架）。
 //!
-//! 当前仅提供配置加载、数据库连接池与健康检查：
+//! 当前提供配置加载、数据库连接池与健康检查（Phase 2 已实现 `crypto`/`auth`
+//! 模块，尚未接入路由）：
 //! - `GET /health`：探测数据库连通性（可用 200 / 不可用 503，进程保持运行）。
-//! - `GET /ws`：占位 stub，Phase 5 实现真正的 WebSocket 处理器后替换。
+//! - `GET /ws`：占位 stub，Phase 5 实现 WebSocket 处理器（内部调用 `auth` 模块
+//!   完成 JWT 鉴权）后替换。
 //!
 //! 敏感信息（主密钥、数据库密码、JWT）禁止写入日志。
 
 mod config;
+// Phase 2 已实现加解密与 JWT 鉴权模块；Phase 5 的 ws_handler 接入前暂无调用点。
+#[allow(dead_code)]
+mod auth;
+#[allow(dead_code)]
+mod crypto;
 
 use anyhow::Result;
 use axum::{
@@ -27,7 +34,7 @@ use tracing_subscriber::EnvFilter;
 /// 这里用 `Arc<Config>` + `PgPool`（内部即 Arc 语义）保证克隆廉价。
 #[derive(Clone)]
 struct AppState {
-    /// Phase 5 的 ws_handler 将读取主密钥进行鉴权解密，Phase 1 仅预留。
+    /// Phase 5 的 ws_handler 将读取主密钥，交给 `auth`/`crypto` 模块解密鉴权。
     #[allow(dead_code)]
     config: Arc<config::Config>,
     pool: PgPool,

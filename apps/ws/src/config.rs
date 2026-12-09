@@ -11,8 +11,7 @@
 //! `apps/ws/.env.local` > `apps/ws/.env` > 仓库根 `.env.local` > 仓库根 `.env`，
 //! 此外还会尝试当前工作目录下的 `.env.local` / `.env`。已存在的环境变量不会被文件覆盖。
 
-use anyhow::{bail, Context, Result};
-use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
+use anyhow::{Context, Result};
 use std::collections::HashSet;
 use std::fmt;
 use std::net::SocketAddr;
@@ -36,7 +35,7 @@ pub struct Config {
     /// PostgreSQL 连接串（可能包含密码，见自定义 Debug：不打印明文）。
     pub database_url: String,
     /// `GWS_SECURITY_APP_MASTER_KEY` 解码后的 32 字节主密钥（禁止打印到日志）。
-    /// Phase 1 仅校验格式，Phase 2 的解密逻辑将读取该字段。
+    /// 供 `crate::crypto::decrypt_secret` 解密 `jwt_key_enc` 时读取。
     #[allow(dead_code)]
     pub master_key: [u8; 32],
     /// WebSocket 服务监听地址（`GWS_WS_ADDR`）。
@@ -133,41 +132,11 @@ fn first_env(keys: &[&str]) -> Option<String> {
 
 /// 校验主密钥的格式并解码为 32 字节。
 ///
-/// 与 `apps/server/src/utils/crypto.ts` 的 `decodeMasterKey` 保持一致：
-/// - 64 位 Hex（`^[0-9a-fA-F]{64}$`）直接按 Hex 解码；
-/// - 否则把 Base64URL（`-`/`_`）归一化为标准 Base64 后解码，解码结果必须为 32 字节。
+/// 实际解码逻辑在 `crate::crypto::decode_master_key`（与
+/// `apps/server/src/utils/crypto.ts` 的 `decodeMasterKey` 保持一致），
+/// 本函数仅为配置层保留原有入口名。
 pub fn validate_app_master_key(value: &str) -> Result<[u8; 32]> {
-    const ERR_MSG: &str =
-        "GWS_SECURITY_APP_MASTER_KEY 必须是 32 字节的 Base64/Base64URL 或 64 位 Hex 字符串";
-    let value = value.trim();
-
-    let decoded: Vec<u8> = if value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()) {
-        hex::decode(value).with_context(|| ERR_MSG.to_string())?
-    } else {
-        let normalized = value.replace('-', "+").replace('_', "/");
-        if normalized.is_empty()
-            || !normalized
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=')
-        {
-            bail!("{ERR_MSG}");
-        }
-        // 允许无填充的 Base64(URL)：补齐到 4 的倍数后用标准引擎解码。
-        let mut padded = normalized;
-        while padded.len() % 4 != 0 {
-            padded.push('=');
-        }
-        BASE64_STANDARD
-            .decode(&padded)
-            .with_context(|| ERR_MSG.to_string())?
-    };
-
-    if decoded.len() != 32 {
-        bail!("{ERR_MSG}");
-    }
-    let mut key = [0u8; 32];
-    key.copy_from_slice(&decoded);
-    Ok(key)
+    crate::crypto::decode_master_key(value)
 }
 
 /// 解析监听地址；非法时返回带变量名的上下文错误。
@@ -210,6 +179,7 @@ impl Config {
 mod tests {
     use super::*;
     use base64::engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD};
+    use base64::Engine as _;
 
     #[test]
     fn validate_accepts_64_hex() {

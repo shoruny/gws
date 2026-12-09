@@ -2,7 +2,7 @@
 
 本文档作为 `apps/ws` 实现的分步约束，与 `docs/ws-implementation-plan.md` 配套使用。每个阶段必须完成列出的全部任务并通过验收标准后，才可进入下一阶段。
 
-> 当前状态：Phase 1 已完成，Phase 2 待开始
+> 当前状态：Phase 2 已完成，Phase 3 待开始
 
 ---
 
@@ -52,11 +52,11 @@
 **目标**：实现与 TypeScript 端 `crypto.ts` 完全互通的 AES-256-GCM 解密，并完成基于 `kid` 的 JWT 鉴权流程。
 
 **任务清单**：
-- [ ] 创建 `apps/ws/src/crypto.rs`：
+- [x] 创建 `apps/ws/src/crypto.rs`：
   - `decode_master_key(&str) -> Result<[u8; 32]>`：兼容 64 位 Hex 与 32 字节 Base64/Base64URL。
   - `decrypt_secret(payload: &str, master_key: &[u8; 32]) -> Result<String>`：按 `v1:<iv_b64>:<tag_b64>:<cipher_b64>` 拆解，校验版本、12 字节 IV、16 字节 Tag，拼接 `ciphertext || tag` 使用 `Aes256Gcm` 解密为 UTF-8 明文。
   - 附带单元测试：验证与 TS 端 `encryptSecret` 格式互通；非法格式/错误密钥报错。
-- [ ] 创建 `apps/ws/src/auth.rs`：
+- [x] 创建 `apps/ws/src/auth.rs`：
   - Token 提取：优先 `Authorization: Bearer <token>`，其次 Query `?token=<token>`。
   - `jsonwebtoken::decode_header(token)` 提取 `kid` 与 `alg`，仅允许 `HS256`/`HS384`/`HS512`。
   - 数据库查询（`sqlx::PgPool`）：
@@ -158,7 +158,7 @@
 | 阶段 | 名称 | 状态 | 开始日期 | 完成日期 | 验收结果 |
 |---|---|---|---|---|---|
 | Phase 1 | 项目脚手架与配置 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo build --release` 通过；`cargo test --release` 5 个配置单元测试通过；DB 可用时 `/health` 200、不可用时 503 且进程保持运行；缺少必填环境变量/主密钥格式非法时启动报错退出（码 1） |
-| Phase 2 | 加解密与 JWT 鉴权 | 待开始 | | | |
+| Phase 2 | 加解密与 JWT 鉴权 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 18 个测试通过（crypto 7、auth 6、config 5）；TS 端 `encryptSecret` 密文经 Rust `decrypt_secret` 还原一致（另验证 Rust 加密→TS 解密）；签名错误/缺失 `kid`/非 HMAC 算法/账号非 active 均映射 401，解密/查库失败映射 500；`cargo build --release` 通过；DB 不可用时 `/health` 503 且进程保持运行 |
 | Phase 3 | 协议定义与序列化 | 待开始 | | | |
 | Phase 4 | 多租户房间管理 Hub | 待开始 | | | |
 | Phase 5 | WebSocket 处理与入口 | 待开始 | | | |
