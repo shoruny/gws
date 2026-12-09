@@ -2,7 +2,7 @@
 
 本文档作为 `apps/ws` 实现的分步约束，与 `docs/ws-implementation-plan.md` 配套使用。每个阶段必须完成列出的全部任务并通过验收标准后，才可进入下一阶段。
 
-> 当前状态：未开始（Phase 0）
+> 当前状态：Phase 1 已完成，Phase 2 待开始
 
 ---
 
@@ -26,19 +26,19 @@
 **目标**：建立可编译的 Rust 二进制 crate 骨架，配置加载与环境变量读取正常工作。
 
 **任务清单**：
-- [ ] 创建 `apps/ws/Cargo.toml`，写入全部核心依赖（含 `anyhow`）。
-- [ ] 创建 `apps/ws/src/config.rs`：
+- [x] 创建 `apps/ws/Cargo.toml`，写入全部核心依赖（含 `anyhow`）。
+- [x] 创建 `apps/ws/src/config.rs`：
   - 读取 `GWS_DATABASE_URL`（必填）、`GWS_SECURITY_APP_MASTER_KEY`（必填）、`GWS_WS_ADDR`（可选，默认 `0.0.0.0:8081`）。
   - 启动时校验 `app_master_key` 格式（64 位 Hex 或 32 字节 Base64/Base64URL），与 `apps/server/src/utils/crypto.ts` 保持一致。
   - 支持自动加载仓库根目录或 `apps/ws` 下的 `.env.local` / `.env`（`dotenvy`）。
-- [ ] 创建 `apps/ws/src/main.rs` 骨架：
+- [x] 创建 `apps/ws/src/main.rs` 骨架：
   - 初始化 `tracing_subscriber`。
   - 加载配置、创建 `sqlx::PgPool`。
   - 挂载 `GET /health`（含 DB 连通性检查）。
   - 挂载 `GET /ws`（先留 stub，后续阶段实现 `ws_handler`）。
   - 启动 Axum 服务监听 `GWS_WS_ADDR`。
-- [ ] 在仓库根目录或 `apps/ws` 下创建 `.env.local` 示例（不提交真实密钥）。
-- [ ] 执行 `cargo build` 确保编译通过（无需连接数据库，/health 的 DB 检查可在运行时再验证）。
+- [x] 在仓库根目录或 `apps/ws` 下创建 `.env.local` 示例（不提交真实密钥）。（产出 `apps/ws/.env.example` 模板与全注释的 `apps/ws/.env.local`，均无真实密钥）
+- [x] 执行 `cargo build` 确保编译通过（无需连接数据库，/health 的 DB 检查可在运行时再验证）。
 
 **验收标准**：
 1. `cargo build --release` 通过，产出 `gws-ws` 二进制。
@@ -157,7 +157,7 @@
 
 | 阶段 | 名称 | 状态 | 开始日期 | 完成日期 | 验收结果 |
 |---|---|---|---|---|---|
-| Phase 1 | 项目脚手架与配置 | 待开始 | | | |
+| Phase 1 | 项目脚手架与配置 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo build --release` 通过；`cargo test --release` 5 个配置单元测试通过；DB 可用时 `/health` 200、不可用时 503 且进程保持运行；缺少必填环境变量/主密钥格式非法时启动报错退出（码 1） |
 | Phase 2 | 加解密与 JWT 鉴权 | 待开始 | | | |
 | Phase 3 | 协议定义与序列化 | 待开始 | | | |
 | Phase 4 | 多租户房间管理 Hub | 待开始 | | | |
@@ -169,7 +169,7 @@
 
 ## 4. 已知风险与注意事项
 
-1. **Rust 工具链**：当前环境默认 `PATH` 中未检测到 `rustc` / `cargo`。执行阶段如需在本地编译与运行测试，请确认本机已安装 Rust（或允许通过 `rustup` 安装）。
+1. **Rust 工具链**：执行 Phase 1 时已确认本机 `cargo` / `rustc` 可用（`cargo 1.100.1`），无需另行安装。
 2. **Axum WebSocket 401 返回**：Axum 的 `ws` 升级通常在 handler 内部进行，若要在升级前返回 401，需在 `ws_handler` 内先做鉴权，失败时直接返回 `axum::response::Response`（状态码 401），不调用 `upgrade`。
 3. **加解密互通性**：Rust 端 `aes_gcm::Aes256Gcm` 解密时需将 `ciphertext || tag` 拼接后传入 `decrypt`，与 WebCrypto 返回的 `ciphertext || tag` 格式一致。
 4. **敏感信息不落日志**：鉴权过程中不得向日志打印明文 `jwt_key` 或原始 JWT Token。
