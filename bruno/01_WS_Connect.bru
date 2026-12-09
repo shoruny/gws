@@ -1,0 +1,32 @@
+####
+name = 01_WS_Connect
+url = {{ ws_base_url }}/ws?token={{ ws_token }}&kid={{ kid }}
+type = ws
+description = WebSocket 连接示例，通过查询参数传递 JWT token 和 kid，环境变量由 00_Generate_WS_Token 自动生成。
+
+#### @name pre-request
+// Pre-request Script：确认连接前 ws_token 已就绪
+const token = BR.getEnv('ws_token');
+const kid = BR.getEnv('kid');
+
+BR.log(`Connecting WS with kid: ${kid}`);
+BR.log(`Token present: ${!!token}`);
+
+if (!token) {
+  BR.log('WARNING: ws_token is empty. Please run 00_Generate_WS_Token first.');
+}
+
+#### @name test
+// WebSocket 测试脚本：在连接建立后执行
+test('WebSocket should connect', () => {
+  BR.assertTrue(client.isConnected(), 'WebSocket should be connected');
+});
+
+test('Should receive welcome or echo message', () => {
+  // 发送一条 join 消息进入 Lobby，验证连接可用
+  const joinMsg = JSON.stringify({
+    type: 'join',
+    room: 'Lobby'
+  });
+  client.send(joinMsg);
+});

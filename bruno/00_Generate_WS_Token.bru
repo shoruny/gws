@@ -1,0 +1,53 @@
+####
+name = 00_Generate_WS_Token
+method = POST
+url = {{ ws_base_url }}/auth/generate-ws-token
+type = http
+description = 预请求脚本自动生成 WS 所需 JWT，并写入环境变量 ws_token / ws_username，供后续所有 WebSocket 请求复用。
+
+#### @name pre-request
+// Pre-request Script：利用 Bruno 内置 jsonwebtoken 库生成 JWT
+const kid = BR.getEnv('kid') || 'backend-001';
+const signkey = BR.getEnv('signkey') || 'dev-secret-key';
+
+// 生成随机用户名，避免多次运行冲突
+const randomSuffix = Math.floor(Math.random() * 100000).toString().padStart(5, '0');
+const username = `ws_user_${randomSuffix}`;
+BR.setEnv('ws_username', username);
+
+// JWT 载荷（payload）
+const now = Math.floor(Date.now() / 1000);
+const payload = {
+  sub: username,
+  kid: kid,
+  iat: now,
+  exp: now + 3600, // 1 小时后过期
+  scope: 'ws:connect'
+};
+
+// 使用 Bruno 内置 jsonwebtoken 库签发 HS256 JWT
+const token = jsonwebtoken.sign(payload, signkey, { algorithm: 'HS256', header: { kid: kid } });
+
+// 将 token 存入环境变量，供所有 WebSocket 请求引用
+BR.setEnv('ws_token', token);
+
+// 打印到日志供调试
+BR.log(`Generated WS token for user: ${username}, kid: ${kid}`);
+BR.log(`Token: ${token}`);
+
+#### @name test
+// 测试脚本：确认 token 已成功生成并写入环境变量
+const token = BR.getEnv('ws_token');
+const username = BR.getEnv('ws_username');
+
+test('Token should be generated', () => {
+  BR.assertNotNull(token, 'ws_token should not be null');
+});
+
+test('Token should be a non-empty string', () => {
+  BR.assertTrue(typeof token === 'string' && token.length > 0, 'ws_token should be a non-empty string');
+});
+
+test('Username should be set', () => {
+  BR.assertNotNull(username, 'ws_username should not be null');
+});
