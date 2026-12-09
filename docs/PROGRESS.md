@@ -2,7 +2,7 @@
 
 本文档作为 `apps/ws` 实现的分步约束，与 `docs/ws-implementation-plan.md` 配套使用。每个阶段必须完成列出的全部任务并通过验收标准后，才可进入下一阶段。
 
-> 当前状态：Phase 4 已完成，Phase 5 待开始
+> 当前状态：Phase 5 已完成（全部阶段完成）
 
 ---
 
@@ -128,23 +128,25 @@
 **目标**：完成 Axum WebSocket 处理器，串联鉴权、Hub、协议，实现端到端可运行服务。
 
 **任务清单**：
-- [ ] 创建 `apps/ws/src/ws.rs`：
-  - Axum Handler `ws_handler`：
-    1. 提取并校验 JWT（失败直接返回 `401`，不升级连接）。
+- [x] 创建 `apps/ws/src/ws.rs`：
+  - [x] Axum Handler `ws_handler`：
+    1. 提取并校验 JWT（失败直接返回 `401`，不升级连接）。（经 `auth::authenticate_request`：`Authorization: Bearer` 优先、其次 `?token=`；凭证失败 401、服务端错误 500，日志只记状态码）
     2. 升级为 WebSocket 连接，分配 `conn_id = Uuid::new_v4()`，初始 `current_room = "Lobby"`。
-    3. 拆分读写流：独立 write task 消费 `mpsc::UnboundedReceiver` 发送消息；read loop 处理客户端文本消息（`join` / `leave` / `message`）以及 Ping/Pong/Close。
-    4. 连接关闭时确保执行 `hub.disconnect(...)`。
-  - `message` 处理：`room` 省略则用当前房间；提供则校验是否与当前房间一致，不一致返回 `error`；`payload.method` 缺失返回 `error`。
-- [ ] 完善 `apps/ws/src/main.rs`：将 `ws_handler` 挂载到 `GET /ws`，启动服务。
-- [ ] 执行 `cargo test` 确保所有单元测试通过。
-- [ ] 手动验证：
-  - 配置 `.env.local` 中的 `GWS_DATABASE_URL` 与 `GWS_SECURITY_APP_MASTER_KEY`。
-  - `cargo run` 启动服务。
-  - 使用数据库中的某个 `backend_id`（作为 JWT Header `kid`）和对应明文 `jwt_key` 签发 HS256 JWT。
-  - 使用 `websocat` 或浏览器控制台分别以两个不同 `kid` 连接 `ws://localhost:8081/ws?token=<jwt>`，测试：
-    - 未 `join` 直接发 `message` -> 房间为 `Lobby`，同 `kid` 在 `Lobby` 的连接收到 Echo，不同 `kid` 收不到。
-    - 发送 `join` 进入 `room1` -> 发 `message` 仅同 `kid` 的 `room1` 收到。
-    - 发送 `leave`（不传 `room`）-> 回到 `Lobby`。
+    3. 拆分读写流：独立 write task 消费 `mpsc::UnboundedReceiver` 发送消息；read loop 处理客户端文本消息（`join` / `leave` / `message`）以及 Ping/Pong/Close。（Ping 由 tungstenite 自动回复 Pong，axum 文档明示无需应用层处理，代码中仅记录日志；二进制帧回 `error`）
+    4. 连接关闭时确保执行 `hub.disconnect(...)`。（Close / 读错误 / 客户端直断均走此清理，随后中止 write task）
+  - [x] `message` 处理：`room` 省略则用当前房间；提供则校验是否与当前房间一致，不一致返回 `error` 且不广播；`payload.method` 缺失返回 `error`。（缺失在解析层报错回 `error`，空字符串 method 亦拦截；`join` 空房间名回 `error`；`leave` 的 `room` 按计划书忽略、统一回 `Lobby`）
+  - [x] 附带单元测试：消息处理逻辑（`process_client_message`，无需 socket/DB）覆盖未 join Echo、join/leave 切换、room 不匹配、非法格式/缺 method；另以手写升级请求验证 `ws_handler` 无 Token/畸形 Token 返回 401。
+- [x] 完善 `apps/ws/src/main.rs`：将 `ws_handler` 挂载到 `GET /ws`，启动服务。（`AppState` 新增全进程共享的 `Arc<HubManager>`，移除 `/ws` stub 及各模块 `dead_code` 标记）
+- [x] 执行 `cargo test` 确保所有单元测试通过。
+- [x] 手动验证：（本机无常驻 Postgres，改用临时本地 Postgres 实例按迁移结构建 `accounts`/`backend_profiles` 并播种两个 `backend_id`，`jwt_key_enc` 由 Node `crypto` 按 TS `encryptSecret` 的 `v1:<iv>:<tag>:<cipher>` 格式以随机主密钥加密、JWT 以明文 `jwt_key` 签发 HS256；三条连接（kid-a 两条、kid-b 一条）场景全部通过后已删除播种行、停库并清理临时集群，未触碰仓库配置中的数据库）
+  - [x] 配置 `.env.local` 中的 `GWS_DATABASE_URL` 与 `GWS_SECURITY_APP_MASTER_KEY`。（本次以等价进程环境变量注入，未改动被 gitignore 的 `.env.local`）
+  - [x] `cargo run` 启动服务。（以 release 二进制等价启动，监听为验证期专用回环地址）
+  - [x] 使用数据库中的某个 `backend_id`（作为 JWT Header `kid`）和对应明文 `jwt_key` 签发 HS256 JWT。（验证用的两个 `backend_id` 与明文 `jwt_key` 均为本轮临时播种数据）
+  - [x] 使用 `websocat` 或浏览器控制台分别以两个不同 `kid` 连接 `ws://localhost:8081/ws?token=<jwt>`，测试：（本机无 `websocat`，改用 Node 全局 WebSocket 客户端，效果等价）
+    - [x] 未 `join` 直接发 `message` -> 房间为 `Lobby`，同 `kid` 在 `Lobby` 的连接收到 Echo，不同 `kid` 收不到。
+    - [x] 发送 `join` 进入 `room1` -> 发 `message` 仅同 `kid` 的 `room1` 收到。
+    - [x] 发送 `leave`（不传 `room`）-> 回到 `Lobby`。
+    - [x] 附带场景：`room` 与当前房间不一致回 `error` 不广播、`leave` 带 `room` 亦回大厅、非法 JSON/缺 `payload.method` 回 `error` 且不断开、畸形/错签名 Token 拒绝升级、一连接断开后同房间其余连接仍正常收发。
 
 **验收标准**：
 1. `cargo build --release` 通过，`cargo test` 全部通过。
@@ -161,7 +163,7 @@
 | Phase 2 | 加解密与 JWT 鉴权 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 18 个测试通过（crypto 7、auth 6、config 5）；TS 端 `encryptSecret` 密文经 Rust `decrypt_secret` 还原一致（另验证 Rust 加密→TS 解密）；签名错误/缺失 `kid`/非 HMAC 算法/账号非 active 均映射 401，解密/查库失败映射 500；`cargo build --release` 通过；DB 不可用时 `/health` 503 且进程保持运行 |
 | Phase 3 | 协议定义与序列化 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 28 个测试通过（protocol 10、crypto 7、auth 6、config 5）；`join`/`leave`（带/不带 `room`）/`message`（无 `jsonrpc` payload）反序列化与序列化往返与计划书示例逐字一致，缺少必填字段（`Join` 无 `room`、`Message` 无 `payload.method` 等）返回错误；`cargo build --release` 通过；`cargo fmt --check` 通过 |
 | Phase 4 | 多租户房间管理 Hub | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 35 个测试通过（hub 7、protocol 10、crypto 7、auth 6、config 5）；不同 `kid` 同名房间（含 `Lobby`）消息完全隔离、单房间 `join` 切换清理空房间、`leave` 回 `Lobby`、广播包含发送者本人、`disconnect` 清理连接及空房间/空租户均经单元测试验证；`cargo build --release` 通过；`cargo fmt --check` 通过 |
-| Phase 5 | WebSocket 处理与入口 | 待开始 | | | |
+| Phase 5 | WebSocket 处理与入口 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 41 个测试通过（ws 6、hub 7、protocol 10、crypto 7、auth 6、config 5）；`cargo build --release` 通过、`cargo fmt --check` 通过；端到端手动验证（临时本地 Postgres 播种两 `kid` 并以 Node 按 TS 格式加密 `jwt_key`、签发 HS256 JWT）全部通过：`/health` 200、三连接成功升级 `/ws`、未 `join` 时 `Lobby` 同 `kid` Echo 与跨 `kid` 隔离、`join` 进 `room1` 仅房间内收到、`leave`（带/不带 `room`）回 `Lobby`、`room` 不一致与非法格式回 `error` 不广播/不断开、畸形与错签名 Token 拒绝升级、断开一连接后其余连接仍正常收发（验证后播种数据与临时数据库已清理） |
 
 > 状态可选：待开始 / 进行中 / 已完成 / 阻塞
 

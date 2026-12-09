@@ -36,7 +36,6 @@ pub struct Config {
     pub database_url: String,
     /// `GWS_SECURITY_APP_MASTER_KEY` 解码后的 32 字节主密钥（禁止打印到日志）。
     /// 供 `crate::crypto::decrypt_secret` 解密 `jwt_key_enc` 时读取。
-    #[allow(dead_code)]
     pub master_key: [u8; 32],
     /// WebSocket 服务监听地址（`GWS_WS_ADDR`）。
     pub ws_addr: SocketAddr,
