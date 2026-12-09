@@ -23,6 +23,8 @@ export enum AuditAction {
   ChangePassword = 'CHANGE_PASSWORD',
   RotateJwtKey = 'ROTATE_JWT_KEY',
   RotatePushKey = 'ROTATE_PUSH_KEY',
+  ViewJwtKey = 'VIEW_JWT_KEY',
+  ViewPushKey = 'VIEW_PUSH_KEY',
 }
 
 export const ROLES: readonly Role[] = [Role.Admin, Role.Backend, Role.Service];
@@ -41,6 +43,8 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   AuditAction.ChangePassword,
   AuditAction.RotateJwtKey,
   AuditAction.RotatePushKey,
+  AuditAction.ViewJwtKey,
+  AuditAction.ViewPushKey,
 ];
 
 export function isRole(value: unknown): value is Role {

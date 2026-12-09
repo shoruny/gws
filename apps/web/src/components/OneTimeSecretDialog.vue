@@ -7,7 +7,7 @@ import { copyToClipboard } from '@/utils/clipboard'
 export interface OneTimeSecretItem {
   /** 字段展示名，如“初始密码 / JWT Key”。 */
   label: string
-  /** 仅显示一次的明文值。 */
+  /** 本次弹窗展示的明文值。 */
   value: string
 }
 

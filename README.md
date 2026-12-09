@@ -119,6 +119,7 @@ docs/         设计文档
 
 ## 安全注意事项
 
-- 明文密码、`jwt_key`、`push_key` 仅在创建 / 重置 / 轮换响应中显示一次，不落库、不写日志。
+- 明文密码仅在创建 / 重置响应中显示一次，不落库、不写日志；`backend` 本人可经 `POST /api/v1/backend/me/reveal-jwt-key` / `reveal-push-key` 查看自己的当前 `jwt_key` / `push_key`（每次查看记审计，审计明细不含明文），`GET /me` 与列表仍仅返回掩码。
+- `backend` 本人可经 `PATCH /api/v1/backend/me/notify-url` 修改自己的通知 URL（复用管理员侧同一套 URL 安全校验，实际变更记 `UPDATE_NOTIFY_URL` 审计；无法修改他人），管理员仍可经 `PATCH /api/v1/admin/backends/:id` 修改任意后端账号。
 - `.env*`（除 `.env.example`）与 `config.yaml` 不得提交到版本库。
 - 服务账号接口不返回任何密钥字段（含掩码）。

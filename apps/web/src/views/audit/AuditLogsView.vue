@@ -50,6 +50,8 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   [AuditAction.ChangePassword]: '修改密码',
   [AuditAction.RotateJwtKey]: '更换 JWT Key',
   [AuditAction.RotatePushKey]: '更换 Push Key',
+  [AuditAction.ViewJwtKey]: '查看 JWT Key',
+  [AuditAction.ViewPushKey]: '查看 Push Key',
 }
 
 const loading = ref(false)

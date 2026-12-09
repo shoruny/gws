@@ -144,12 +144,30 @@ export interface BackendMeResponse {
   status: AccountStatus;
 }
 
+/** 后端账号修改自己的通知 URL（仅能修改本人，服务端忽略请求体中的任何账号 id）。 */
+export interface UpdateOwnNotifyUrlRequest {
+  notify_url: string;
+}
+
+/** 修改成功后返回更新后的本人完整配置（与 `GET /backend/me` 同构）。 */
+export type UpdateOwnNotifyUrlResponse = BackendMeResponse;
+
 /** 轮换密钥成功时返回一次明文密钥。 */
 export interface RotateJwtKeyResponse {
   jwt_key: string;
 }
 
 export interface RotatePushKeyResponse {
+  push_key: string;
+}
+
+/** 后端账号查看自己当前 JWT 密钥时返回明文（审计记录每次查看）。 */
+export interface RevealJwtKeyResponse {
+  jwt_key: string;
+}
+
+/** 后端账号查看自己当前推送密钥时返回明文（审计记录每次查看）。 */
+export interface RevealPushKeyResponse {
   push_key: string;
 }
 

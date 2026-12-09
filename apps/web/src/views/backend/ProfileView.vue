@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import dayjs from 'dayjs'
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { AccountStatus, type BackendMeResponse } from '@gws/shared'
 import { ApiError } from '@/api/http'
-import { fetchBackendMe, rotateOwnJwtKey, rotateOwnPushKey } from '@/api/backend'
+import {
+  fetchBackendMe,
+  revealOwnJwtKey,
+  revealOwnPushKey,
+  rotateOwnJwtKey,
+  rotateOwnPushKey,
+  updateOwnNotifyUrl,
+} from '@/api/backend'
+import { normalizeNotifyUrl, notifyUrlPlaceholder, validateNotifyUrl } from '@/utils/url'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import CopyText from '@/components/CopyText.vue'
 import OneTimeSecretDialog, {
@@ -15,11 +23,20 @@ const loading = ref(false)
 const profile = ref<BackendMeResponse | null>(null)
 const rotatingJwt = ref(false)
 const rotatingPush = ref(false)
+const revealingJwt = ref(false)
+const revealingPush = ref(false)
 const changePasswordVisible = ref(false)
+const notifyUrlVisible = ref(false)
+const notifyUrlSubmitting = ref(false)
+const notifyUrlFormRef = ref<FormInstance>()
+const notifyUrlForm = reactive<{ notify_url: string }>({ notify_url: '' })
 
 const secretVisible = ref(false)
 const secretTitle = ref('')
 const secretItems = ref<OneTimeSecretItem[]>([])
+const secretWarningText = ref(
+  '请立即复制并妥善保存以下凭证。关闭后将无法再次查看，且系统不会保存明文。',
+)
 
 function formatTime(value?: number): string {
   if (!value) return '-'
@@ -41,9 +58,64 @@ async function loadProfile(): Promise<void> {
   }
 }
 
-function openSecretDialog(title: string, items: OneTimeSecretItem[]): void {
+// -------------------- 修改通知 URL --------------------
+// 校验口径与服务端共享配置联动（见 @/utils/url，禁止内网/环回/http 与否由共享策略决定）。
+const notifyUrlValidator = (_rule: unknown, value: string, callback: (e?: Error) => void) => {
+  const message = validateNotifyUrl(normalizeNotifyUrl(value))
+  if (message) {
+    callback(new Error(message))
+    return
+  }
+  callback()
+}
+
+const notifyUrlRules: FormRules<{ notify_url: string }> = {
+  notify_url: [{ required: true, validator: notifyUrlValidator, trigger: 'blur' }],
+}
+
+function openNotifyUrlEdit(): void {
+  if (!profile.value) return
+  notifyUrlForm.notify_url = profile.value.notify_url
+  notifyUrlVisible.value = true
+  setTimeout(() => notifyUrlFormRef.value?.clearValidate(), 0)
+}
+
+async function submitNotifyUrlEdit(): Promise<void> {
+  if (!notifyUrlFormRef.value || !profile.value || notifyUrlSubmitting.value) return
+  const valid = await notifyUrlFormRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  const nextUrl = normalizeNotifyUrl(notifyUrlForm.notify_url)
+  if (nextUrl === profile.value.notify_url) {
+    notifyUrlVisible.value = false
+    return
+  }
+
+  notifyUrlSubmitting.value = true
+  try {
+    profile.value = await updateOwnNotifyUrl({ notify_url: nextUrl })
+    ElMessage.success('通知 URL 已更新')
+    notifyUrlVisible.value = false
+  } catch (error) {
+    ElMessage.error(toErrorMessage(error, '更新通知 URL 失败'))
+  } finally {
+    notifyUrlSubmitting.value = false
+  }
+}
+
+const ROTATE_WARNING_TEXT =
+  '请立即复制并妥善保存以下凭证。关闭后将无法再次查看，且系统不会保存明文。'
+const REVEAL_WARNING_TEXT =
+  '该密钥可再次查看，但每次查看都会记入审计日志。请立即复制并妥善保存，关闭后窗口中的明文将被清空。'
+
+function openSecretDialog(
+  title: string,
+  items: OneTimeSecretItem[],
+  warningText: string = ROTATE_WARNING_TEXT,
+): void {
   secretTitle.value = title
   secretItems.value = items
+  secretWarningText.value = warningText
   secretVisible.value = true
 }
 
@@ -119,6 +191,40 @@ async function handleRotatePush(): Promise<void> {
   }
 }
 
+async function handleRevealJwt(): Promise<void> {
+  if (revealingJwt.value || !profile.value) return
+  revealingJwt.value = true
+  try {
+    const result = await revealOwnJwtKey()
+    openSecretDialog(
+      '查看 JWT Key（当前密钥）',
+      [{ label: 'JWT Key', value: result.jwt_key }],
+      REVEAL_WARNING_TEXT,
+    )
+  } catch (error) {
+    ElMessage.error(toErrorMessage(error, '查看 JWT Key 失败'))
+  } finally {
+    revealingJwt.value = false
+  }
+}
+
+async function handleRevealPush(): Promise<void> {
+  if (revealingPush.value || !profile.value) return
+  revealingPush.value = true
+  try {
+    const result = await revealOwnPushKey()
+    openSecretDialog(
+      '查看 Push Key（当前密钥）',
+      [{ label: 'Push Key', value: result.push_key }],
+      REVEAL_WARNING_TEXT,
+    )
+  } catch (error) {
+    ElMessage.error(toErrorMessage(error, '查看 Push Key 失败'))
+  } finally {
+    revealingPush.value = false
+  }
+}
+
 onMounted(() => {
   void loadProfile()
 })
@@ -129,7 +235,7 @@ onMounted(() => {
     <div class="page-header">
       <div>
         <h2 class="page-header__title">我的凭证</h2>
-        <p class="page-header__desc">查看当前后端账号信息，修改登录密码，并在需要时轮换密钥。密钥明文仅在轮换成功时显示一次。</p>
+        <p class="page-header__desc">查看当前后端账号信息，修改登录密码与通知 URL，并查看或轮换自己的密钥。查看当前密钥明文会记入审计日志。</p>
       </div>
       <el-button :loading="loading" @click="loadProfile">刷新</el-button>
     </div>
@@ -149,7 +255,10 @@ onMounted(() => {
           <CopyText :value="profile.backend_id" />
         </el-descriptions-item>
         <el-descriptions-item label="通知 URL">
-          <span class="mono">{{ profile.notify_url }}</span>
+          <div class="secret-row">
+            <span class="mono">{{ profile.notify_url }}</span>
+            <el-button type="primary" plain @click="openNotifyUrlEdit">修改通知 URL</el-button>
+          </div>
         </el-descriptions-item>
         <el-descriptions-item label="状态">
           <el-tag :type="profile.status === AccountStatus.Active ? 'success' : 'info'">
@@ -172,7 +281,7 @@ onMounted(() => {
       <template #header>
         <div class="card-header">
           <span class="card-header__title">密钥管理</span>
-          <span class="card-header__hint">轮换后旧密钥立即失效，新密钥仅显示一次</span>
+          <span class="card-header__hint">可查看当前密钥（查看行为记入审计）；轮换后旧密钥立即失效</span>
         </div>
       </template>
 
@@ -185,14 +294,24 @@ onMounted(() => {
                 最近更新时间：{{ formatTime(profile.jwt_key_updated_at) }}
               </span>
             </div>
-            <el-button
-              type="warning"
-              :loading="rotatingJwt"
-              :disabled="rotatingPush"
-              @click="handleRotateJwt"
-            >
-              更换 JWT Key
-            </el-button>
+            <div class="secret-row__actions">
+              <el-button
+                plain
+                :loading="revealingJwt"
+                :disabled="rotatingJwt || rotatingPush || revealingPush"
+                @click="handleRevealJwt"
+              >
+                查看 JWT Key
+              </el-button>
+              <el-button
+                type="warning"
+                :loading="rotatingJwt"
+                :disabled="rotatingPush || revealingJwt || revealingPush"
+                @click="handleRotateJwt"
+              >
+                更换 JWT Key
+              </el-button>
+            </div>
           </div>
         </el-descriptions-item>
         <el-descriptions-item label="Push Key">
@@ -203,19 +322,62 @@ onMounted(() => {
                 最近更新时间：{{ formatTime(profile.push_key_updated_at) }}
               </span>
             </div>
-            <el-button
-              type="warning"
-              :loading="rotatingPush"
-              :disabled="rotatingJwt"
-              @click="handleRotatePush"
-            >
-              更换 Push Key
-            </el-button>
+            <div class="secret-row__actions">
+              <el-button
+                plain
+                :loading="revealingPush"
+                :disabled="rotatingJwt || rotatingPush || revealingJwt"
+                @click="handleRevealPush"
+              >
+                查看 Push Key
+              </el-button>
+              <el-button
+                type="warning"
+                :loading="rotatingPush"
+                :disabled="rotatingJwt || revealingJwt || revealingPush"
+                @click="handleRotatePush"
+              >
+                更换 Push Key
+              </el-button>
+            </div>
           </div>
         </el-descriptions-item>
       </el-descriptions>
       <el-empty v-else-if="!loading" description="暂无密钥信息" />
     </el-card>
+
+    <!-- 修改通知 URL 弹窗 -->
+    <el-dialog
+      v-model="notifyUrlVisible"
+      title="修改通知 URL"
+      width="min(560px, calc(100vw - 32px))"
+      :close-on-click-modal="false"
+      destroy-on-close
+      @closed="notifyUrlFormRef?.clearValidate()"
+    >
+      <el-form
+        ref="notifyUrlFormRef"
+        :model="notifyUrlForm"
+        :rules="notifyUrlRules"
+        label-width="96px"
+        autocomplete="off"
+      >
+        <el-form-item label="通知 URL" prop="notify_url">
+          <el-input
+            v-model="notifyUrlForm.notify_url"
+            :placeholder="notifyUrlPlaceholder"
+            maxlength="2048"
+            clearable
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="notifyUrlSubmitting" @click="notifyUrlVisible = false">取消</el-button>
+        <el-button type="primary" :loading="notifyUrlSubmitting" @click="submitNotifyUrlEdit">
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
 
     <ChangePasswordDialog v-model="changePasswordVisible" />
 
@@ -223,6 +385,7 @@ onMounted(() => {
       v-model="secretVisible"
       :title="secretTitle"
       :items="secretItems"
+      :warning-text="secretWarningText"
       @acknowledge="handleSecretAcknowledge"
       @update:model-value="(val: boolean) => { if (!val) clearSecretDialog() }"
     />
@@ -274,6 +437,12 @@ onMounted(() => {
 
   &__time {
     font-size: 12px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gws-space-2);
   }
 }
 

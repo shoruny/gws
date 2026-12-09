@@ -28,9 +28,9 @@
 | **账号管理** | 启用 / 禁用账号 | ✅ | ❌ | ❌ |
 | **账号管理** | 重置账号密码（系统生成，仅显一次） | ✅ | ❌ | ❌ |
 | **后端配置** | 查看后端账号列表 | ✅（全部） | ❌（仅看自己） | ✅（只读列表） |
-| **后端配置** | 修改 `notify_url` | ✅ | ❌（**禁止修改**） | ❌ |
+| **后端配置** | 修改 `notify_url` | ✅（全部） | ✅（仅自己） | ❌ |
 | **后端配置** | 查看 `backend_id` | ✅ | ✅（仅自己） | ✅ |
-| **密钥管理** | 查看 `jwt_key` / `push_key` | 仅创建时显示一次，平时脱敏 | 仅轮换时显示一次，平时脱敏 | ❌（**接口不返回**） |
+| **密钥管理** | 查看 `jwt_key` / `push_key` | 仅创建时显示一次，平时脱敏 | 可查看自己的当前明文（`reveal-*`，每次记审计），列表平时脱敏 | ❌（**接口不返回**） |
 | **密钥管理** | 更换/轮换 `jwt_key` / `push_key` | ✅（可代为重置） | ✅（仅自己） | ❌ |
 | **审计日志** | 查看审计记录 | ✅（全部 + 时间/账号过滤） | ✅（仅与自己相关 + 时间过滤） | ✅（全部 + 时间过滤） |
 | **个人安全** | 修改自己的登录密码 | ✅ | ✅ | ✅ |
@@ -38,7 +38,7 @@
 > [!IMPORTANT]
 > **一次性明文原则**：
 > 1. 账号创建或密码重置时，密码由后端**随机生成**，仅在本次 API 响应中返回明文一次，数据库仅存不可逆哈希（Argon2id）。
-> 2. `jwt_key` 和 `push_key` 在创建或轮换时由后端随机生成并返回明文一次；平时列表与详情接口仅返回脱敏掩码（如 `jk_****a1b2`），服务账号接口则**完全不返回**这两个字段。
+> 2. `jwt_key` 和 `push_key` 在创建或轮换时由后端随机生成并返回明文一次；平时列表与详情接口仅返回脱敏掩码（如 `jk_****a1b2`），服务账号接口则**完全不返回**这两个字段。例外：`backend` 本人可经 `POST /api/v1/backend/me/reveal-jwt-key` / `reveal-push-key` 查看自己当前密钥明文（每次查看记 `VIEW_*` 审计，审计明细不含明文），`GET /me` 本身仍只返回掩码。
 
 ---
 
@@ -72,7 +72,7 @@ CREATE TABLE backend_profiles (
   jwt_key_mask TEXT NOT NULL,            -- 脱敏展示值，如 jk_****8f2a
   push_key_enc TEXT NOT NULL,            -- AES-256-GCM 加密后的 push_key
   push_key_mask TEXT NOT NULL,           -- 脱敏展示值，如 pk_****3c1d
-  notify_url TEXT NOT NULL,              -- 回调 URL（仅管理员可改）
+  notify_url TEXT NOT NULL,              -- 回调 URL（管理员或后端账号本人可改）
   jwt_key_updated_at BIGINT NOT NULL,
   push_key_updated_at BIGINT NOT NULL
 );
@@ -185,12 +185,15 @@ CREATE INDEX idx_audit_logs_target_account_id ON audit_logs(target_account_id);
 
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/backend/me` | 查看自己的 `backend_id`、`notify_url`（只读）、`jwt_key_mask`、`push_key_mask` 及最近更新时间 |
+| `GET` | `/api/v1/backend/me` | 查看自己的 `backend_id`、`notify_url`、`jwt_key_mask`、`push_key_mask` 及最近更新时间 |
+| `PATCH` | `/api/v1/backend/me/notify-url` | 修改自己的 `notify_url`（请求体 `{ "notify_url": "..." }`；与旧值相同为无变更直接返回；成功返回更新后的本人配置并记 `UPDATE_NOTIFY_URL` 审计）。`PATCH /api/v1/backend/me` 为同一操作的别名 |
 | `POST` | `/api/v1/backend/me/rotate-jwt-key` | 更换自己的 `jwt_key`，返回新 `jwt_key` 明文（仅此一次） |
 | `POST` | `/api/v1/backend/me/rotate-push-key` | 更换自己的 `push_key`，返回新 `push_key` 明文（仅此一次） |
+| `POST` | `/api/v1/backend/me/reveal-jwt-key` | 查看自己当前 `jwt_key` 明文（解密返回，记 `VIEW_JWT_KEY` 审计，`Cache-Control: no-store`） |
+| `POST` | `/api/v1/backend/me/reveal-push-key` | 查看自己当前 `push_key` 明文（解密返回，记 `VIEW_PUSH_KEY` 审计，`Cache-Control: no-store`） |
 
 > [!NOTE]
-> 后端账号没有修改 `notify_url` 的接口；任何尝试调用 `/api/v1/admin/*` 的请求均由 RBAC 中间件直接返回 `403 Forbidden`。
+> 后端账号只能通过 `PATCH /api/v1/backend/me/notify-url` 修改**自己的** `notify_url`（强制使用鉴权上下文中的本人 id，请求体/查询参数不能指定其他账号，与管理员侧共用同一套 URL 安全校验与 `UPDATE_NOTIFY_URL` 审计）；任何尝试调用 `/api/v1/admin/*` 的请求仍由 RBAC 中间件直接返回 `403 Forbidden`。详见 8.6。
 
 ### 4.5 服务账号接口（`role = service` 或 `admin`）
 
@@ -287,7 +290,7 @@ CREATE INDEX idx_audit_logs_target_account_id ON audit_logs(target_account_id);
   - `/audit-logs`：审计日志（全部记录；筛选栏包含 `el-date-picker` 时间范围选择 + 账号筛选器）
 - **后端账号视图 (`backend`)**
   - `/backend/profile`：我的凭证与配置
-    - 使用 `el-descriptions` 展示 `backend_id`（带一键复制）、`notify_url`（只读不可编辑）
+    - 使用 `el-descriptions` 展示 `backend_id`（带一键复制）、`notify_url`（本人可通过弹窗编辑自己的通知 URL，前端做字面量校验、服务端做完整安全校验）
     - `jwt_key` 与 `push_key` 展示脱敏掩码 + 最近更新时间 + **“更换密钥”** 按钮（需二次确认 `ElMessageBox.confirm`）
   - `/audit-logs`：我的审计记录（仅展示与自己相关的记录，表格明确列示**操作人（用户名+角色）**、操作类型、变更详情与**操作时间**；筛选栏包含 `el-date-picker` 时间范围选择）
 - **服务账号视图 (`service`)**
@@ -417,3 +420,14 @@ gws/
 - 字面量 IP / `localhost` / 单标签主机名在校验早期即拦截，不走 DNS。
 - `GWS_SECURITY_ALLOW_INSECURE_NOTIFY_URL=true` 仅放开 `http://` 协议，**不**关闭 DNS 内网拦截。
 - 单测 / 路由测试 / E2E 通过注入确定性公网解析器（`setNotifyUrlResolver`）避免依赖真实 DNS；生产路径使用系统默认解析器。
+
+### 8.6 后端账号可修改自己的 `notify_url`（2026-12-09 需求变更）
+
+第 2 节权限矩阵原为「后端账号禁止修改 `notify_url`」。现放宽为后端账号可修改**自己**的通知 URL（不可改他人、不可改 `status` 等其它字段）：
+
+- `PATCH /api/v1/backend/me/notify-url`，请求体 `{ "notify_url": "..." }`，仅 `role=backend` 可调用；`PATCH /api/v1/backend/me` 为同一操作的别名。成功返回更新后的 `BackendMeResponse`（与 `GET /backend/me` 同构）。
+- 目标强制绑定鉴权上下文 `ctx.user.id`（`findOwnBackend`），服务层不接受任何外部账号 id，伪造 `account_id`/`id` 不生效。
+- 复用管理员侧同一套 `validateNotifyUrl`（含 8.5 的 DNS 校验与共享配置策略），非法 URL → `40001` 且不落库、不写审计；缺失 profile → `50001`（不静默创建）。
+- 与旧值相同视为无实际变更：直接返回当前配置，不刷新 `updated_at`、不写审计。
+- 实际变更写 `UPDATE_NOTIFY_URL` 审计，`actor` 为本人，明细 `{ "old_url": ..., "new_url": ... }`（与管理员修改的约定一致）。
+- 前端「我的凭证」页通知 URL 行提供「修改通知 URL」弹窗，复用 `@/utils/url` 字面量校验。
