@@ -1,7 +1,8 @@
 //! GWS WebSocket 服务入口（Phase 1：项目脚手架）。
 //!
 //! 当前提供配置加载、数据库连接池与健康检查（Phase 2 已实现 `crypto`/`auth`
-//! 模块，Phase 3 已实现 `protocol` 消息协议，尚未接入路由）：
+//! 模块，Phase 3 已实现 `protocol` 消息协议，Phase 4 已实现 `hub` 多租户房间
+//! 管理，尚未接入路由）：
 //! - `GET /health`：探测数据库连通性（可用 200 / 不可用 503，进程保持运行）。
 //! - `GET /ws`：占位 stub，Phase 5 实现 WebSocket 处理器（内部调用 `auth` 模块
 //!   完成 JWT 鉴权）后替换。
@@ -14,9 +15,12 @@ mod config;
 mod auth;
 #[allow(dead_code)]
 mod crypto;
-// Phase 3 已定义协议类型；Phase 4/5 的 hub/ws 接入前暂无调用点。
+// Phase 3 已定义协议类型；Phase 5 的 ws 接入前暂无调用点。
 #[allow(dead_code)]
 mod protocol;
+// Phase 4 已实现按 kid 隔离的房间管理；Phase 5 接入 AppState 前暂无调用点。
+#[allow(dead_code)]
+mod hub;
 
 use anyhow::Result;
 use axum::{

@@ -2,7 +2,7 @@
 
 本文档作为 `apps/ws` 实现的分步约束，与 `docs/ws-implementation-plan.md` 配套使用。每个阶段必须完成列出的全部任务并通过验收标准后，才可进入下一阶段。
 
-> 当前状态：Phase 3 已完成，Phase 4 待开始
+> 当前状态：Phase 4 已完成，Phase 5 待开始
 
 ---
 
@@ -105,15 +105,15 @@
 **目标**：实现按 `kid` 完全隔离的房间管理与消息广播。
 
 **任务清单**：
-- [ ] 创建 `apps/ws/src/hub.rs`：
-  - `HubManager`：内部维护 `DashMap<String, Arc<TenantHub>>`，按 `kid` 彻底隔离。
-  - `TenantHub`：维护 `rooms: RwLock<HashMap<String, HashMap<Uuid, mpsc::UnboundedSender<String>>>>`。
-  - `register(kid, conn_id, tx)`：加入该 `kid` 下的 `"Lobby"` 房间。
-  - `join_room(kid, conn_id, old_room, new_room, tx)`：从 `old_room` 移除并加入 `new_room`，自动清理空房间。
-  - `leave_room(kid, conn_id, old_room, tx)`：从 `old_room` 切换回 `"Lobby"`。
-  - `broadcast(kid, room, text)`：向同 `kid` 同房间的所有连接发送消息（含发送者）。
-  - `disconnect(kid, conn_id, current_room)`：断开时清理连接及空房间/空租户。
-  - 附带单元测试：不同 `kid` 同名房间完全隔离、单房间切换、离开回 `Lobby`、广播范围（含发送者）。
+- [x] 创建 `apps/ws/src/hub.rs`：
+  - [x] `HubManager`：内部维护 `DashMap<String, Arc<TenantHub>>`，按 `kid` 彻底隔离。
+  - [x] `TenantHub`：维护 `rooms: RwLock<HashMap<String, HashMap<Uuid, mpsc::UnboundedSender<String>>>>`。
+  - [x] `register(kid, conn_id, tx)`：加入该 `kid` 下的 `"Lobby"` 房间。
+  - [x] `join_room(kid, conn_id, old_room, new_room, tx)`：从 `old_room` 移除并加入 `new_room`，自动清理空房间。
+  - [x] `leave_room(kid, conn_id, old_room, tx)`：从 `old_room` 切换回 `"Lobby"`。
+  - [x] `broadcast(kid, room, text)`：向同 `kid` 同房间的所有连接发送消息（含发送者）。
+  - [x] `disconnect(kid, conn_id, current_room)`：断开时清理连接及空房间/空租户。
+  - [x] 附带单元测试：不同 `kid` 同名房间完全隔离、单房间切换、离开回 `Lobby`、广播范围（含发送者）。
 
 **验收标准**：
 1. `cargo test` 中 hub 的单元测试全部通过。
@@ -160,7 +160,7 @@
 | Phase 1 | 项目脚手架与配置 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo build --release` 通过；`cargo test --release` 5 个配置单元测试通过；DB 可用时 `/health` 200、不可用时 503 且进程保持运行；缺少必填环境变量/主密钥格式非法时启动报错退出（码 1） |
 | Phase 2 | 加解密与 JWT 鉴权 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 18 个测试通过（crypto 7、auth 6、config 5）；TS 端 `encryptSecret` 密文经 Rust `decrypt_secret` 还原一致（另验证 Rust 加密→TS 解密）；签名错误/缺失 `kid`/非 HMAC 算法/账号非 active 均映射 401，解密/查库失败映射 500；`cargo build --release` 通过；DB 不可用时 `/health` 503 且进程保持运行 |
 | Phase 3 | 协议定义与序列化 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 28 个测试通过（protocol 10、crypto 7、auth 6、config 5）；`join`/`leave`（带/不带 `room`）/`message`（无 `jsonrpc` payload）反序列化与序列化往返与计划书示例逐字一致，缺少必填字段（`Join` 无 `room`、`Message` 无 `payload.method` 等）返回错误；`cargo build --release` 通过；`cargo fmt --check` 通过 |
-| Phase 4 | 多租户房间管理 Hub | 待开始 | | | |
+| Phase 4 | 多租户房间管理 Hub | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 35 个测试通过（hub 7、protocol 10、crypto 7、auth 6、config 5）；不同 `kid` 同名房间（含 `Lobby`）消息完全隔离、单房间 `join` 切换清理空房间、`leave` 回 `Lobby`、广播包含发送者本人、`disconnect` 清理连接及空房间/空租户均经单元测试验证；`cargo build --release` 通过；`cargo fmt --check` 通过 |
 | Phase 5 | WebSocket 处理与入口 | 待开始 | | | |
 
 > 状态可选：待开始 / 进行中 / 已完成 / 阻塞
