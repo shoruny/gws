@@ -2,7 +2,7 @@
 
 本文档作为 `apps/ws` 实现的分步约束，与 `docs/ws-implementation-plan.md` 配套使用。每个阶段必须完成列出的全部任务并通过验收标准后，才可进入下一阶段。
 
-> 当前状态：Phase 2 已完成，Phase 3 待开始
+> 当前状态：Phase 3 已完成，Phase 4 待开始
 
 ---
 
@@ -83,7 +83,7 @@
 **目标**：定义客户端/服务端消息结构，覆盖 JSON 序列化/反序列化边界情况。
 
 **任务清单**：
-- [ ] 创建 `apps/ws/src/protocol.rs`：
+- [x] 创建 `apps/ws/src/protocol.rs`：
   - `pub const DEFAULT_ROOM: &str = "Lobby";`
   - `JsonRpcPayload { id: Option<Value>, method: String, params: Option<Value> }`（不含 `jsonrpc` 版本字段）。
   - `ClientMessage`（`#[serde(tag = "type", rename_all = "lowercase")]`）：
@@ -159,7 +159,7 @@
 |---|---|---|---|---|---|
 | Phase 1 | 项目脚手架与配置 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo build --release` 通过；`cargo test --release` 5 个配置单元测试通过；DB 可用时 `/health` 200、不可用时 503 且进程保持运行；缺少必填环境变量/主密钥格式非法时启动报错退出（码 1） |
 | Phase 2 | 加解密与 JWT 鉴权 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 18 个测试通过（crypto 7、auth 6、config 5）；TS 端 `encryptSecret` 密文经 Rust `decrypt_secret` 还原一致（另验证 Rust 加密→TS 解密）；签名错误/缺失 `kid`/非 HMAC 算法/账号非 active 均映射 401，解密/查库失败映射 500；`cargo build --release` 通过；DB 不可用时 `/health` 503 且进程保持运行 |
-| Phase 3 | 协议定义与序列化 | 待开始 | | | |
+| Phase 3 | 协议定义与序列化 | 已完成 | 2026-12-09 | 2026-12-09 | `cargo test` 28 个测试通过（protocol 10、crypto 7、auth 6、config 5）；`join`/`leave`（带/不带 `room`）/`message`（无 `jsonrpc` payload）反序列化与序列化往返与计划书示例逐字一致，缺少必填字段（`Join` 无 `room`、`Message` 无 `payload.method` 等）返回错误；`cargo build --release` 通过；`cargo fmt --check` 通过 |
 | Phase 4 | 多租户房间管理 Hub | 待开始 | | | |
 | Phase 5 | WebSocket 处理与入口 | 待开始 | | | |
 
