@@ -37,7 +37,7 @@ async function notifyMustChangePassword(): Promise<void> {
     const me = await auth.refreshMe()
     if (me?.must_change_password) {
       ElMessage.warning({
-        message: '当前账号仍在使用初始密码，请尽快修改登录密码。',
+        message: '当前账号仍在使用初始密码，请点击右上角「修改密码」尽快修改登录密码。',
         duration: 8000,
         showClose: true,
       })

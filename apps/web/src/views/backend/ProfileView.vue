@@ -5,6 +5,7 @@ import { onMounted, ref } from 'vue'
 import { AccountStatus, type BackendMeResponse } from '@gws/shared'
 import { ApiError } from '@/api/http'
 import { fetchBackendMe, rotateOwnJwtKey, rotateOwnPushKey } from '@/api/backend'
+import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import CopyText from '@/components/CopyText.vue'
 import OneTimeSecretDialog, {
   type OneTimeSecretItem,
@@ -14,6 +15,7 @@ const loading = ref(false)
 const profile = ref<BackendMeResponse | null>(null)
 const rotatingJwt = ref(false)
 const rotatingPush = ref(false)
+const changePasswordVisible = ref(false)
 
 const secretVisible = ref(false)
 const secretTitle = ref('')
@@ -127,7 +129,7 @@ onMounted(() => {
     <div class="page-header">
       <div>
         <h2 class="page-header__title">我的凭证</h2>
-        <p class="page-header__desc">查看当前后端账号信息，并在需要时轮换密钥。密钥明文仅在轮换成功时显示一次。</p>
+        <p class="page-header__desc">查看当前后端账号信息，修改登录密码，并在需要时轮换密钥。密钥明文仅在轮换成功时显示一次。</p>
       </div>
       <el-button :loading="loading" @click="loadProfile">刷新</el-button>
     </div>
@@ -153,6 +155,14 @@ onMounted(() => {
           <el-tag :type="profile.status === AccountStatus.Active ? 'success' : 'info'">
             {{ profile.status === AccountStatus.Active ? '启用' : '禁用' }}
           </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="登录密码">
+          <div class="secret-row">
+            <span class="text-muted">定期更换登录密码，修改成功后旧密码立即失效</span>
+            <el-button type="primary" plain @click="changePasswordVisible = true">
+              修改密码
+            </el-button>
+          </div>
         </el-descriptions-item>
       </el-descriptions>
       <el-empty v-else-if="!loading" description="暂无账号信息" />
@@ -206,6 +216,8 @@ onMounted(() => {
       </el-descriptions>
       <el-empty v-else-if="!loading" description="暂无密钥信息" />
     </el-card>
+
+    <ChangePasswordDialog v-model="changePasswordVisible" />
 
     <OneTimeSecretDialog
       v-model="secretVisible"

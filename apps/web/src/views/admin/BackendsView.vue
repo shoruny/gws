@@ -21,6 +21,7 @@ import CopyText from '@/components/CopyText.vue'
 import OneTimeSecretDialog, {
   type OneTimeSecretItem,
 } from '@/components/OneTimeSecretDialog.vue'
+import { normalizeNotifyUrl, notifyUrlPlaceholder, validateNotifyUrl } from '@/utils/url'
 
 type BackendRow = AdminAccountItem & {
   backend_id: string
@@ -47,19 +48,6 @@ function formatTime(value?: number): string {
 
 function toErrorMessage(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback
-}
-
-function normalizeNotifyUrl(value: string): string {
-  return value.trim()
-}
-
-function isValidNotifyUrl(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-  } catch {
-    return false
-  }
 }
 
 async function fetchList(): Promise<void> {
@@ -114,13 +102,11 @@ const createForm = reactive<CreateBackendRequest>({
 })
 
 const urlValidator = (_rule: unknown, value: string, callback: (e?: Error) => void) => {
-  const normalized = normalizeNotifyUrl(value)
-  if (!normalized) {
-    callback(new Error('请输入通知 URL'))
-    return
-  }
-  if (!isValidNotifyUrl(normalized)) {
-    callback(new Error('请输入合法的 http/https URL'))
+  // 校验口径与服务端共享配置联动：是否允许 http / 内网 IP 见 @/utils/url
+  // （由 vite 从 @gws/config 的 security.allow*NotifyUrl 注入）。
+  const message = validateNotifyUrl(normalizeNotifyUrl(value))
+  if (message) {
+    callback(new Error(message))
     return
   }
   callback()
@@ -444,7 +430,7 @@ onMounted(() => {
         <el-form-item label="通知 URL" prop="notify_url">
           <el-input
             v-model="createForm.notify_url"
-            placeholder="https://example.com/notify"
+            :placeholder="notifyUrlPlaceholder"
             maxlength="2048"
             clearable
           />
@@ -480,7 +466,7 @@ onMounted(() => {
         <el-form-item label="通知 URL" prop="notify_url">
           <el-input
             v-model="editForm.notify_url"
-            placeholder="https://example.com/notify"
+            :placeholder="notifyUrlPlaceholder"
             maxlength="2048"
             clearable
           />

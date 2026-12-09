@@ -67,6 +67,9 @@ export const configSchema = z.object({
       allowInsecureNotifyUrl: z
         .boolean({ invalid_type_error: 'security.allowInsecureNotifyUrl 必须是布尔值' })
         .default(false),
+      allowPrivateIpNotifyUrl: z
+        .boolean({ invalid_type_error: 'security.allowPrivateIpNotifyUrl 必须是布尔值' })
+        .default(false),
     }),
 
   web: z
@@ -89,6 +92,7 @@ export const configDefaults = {
   },
   security: {
     allowInsecureNotifyUrl: false,
+    allowPrivateIpNotifyUrl: false,
   },
   web: {
     apiBaseUrl: '/api/v1',

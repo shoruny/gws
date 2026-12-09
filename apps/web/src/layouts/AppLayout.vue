@@ -3,13 +3,15 @@ import {
   Connection,
   Document,
   Key,
+  Lock,
   SwitchButton,
   User,
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, type Component } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Role } from '@gws/shared'
+import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 
 interface MenuItem {
@@ -61,6 +63,8 @@ const roleTagType = computed(() =>
 )
 const pageTitle = computed(() => route.meta.title ?? '控制台')
 
+const changePasswordVisible = ref(false)
+
 async function handleLogout(): Promise<void> {
   try {
     await ElMessageBox.confirm('确定要退出登录吗？', '退出登录', {
@@ -109,6 +113,9 @@ async function handleLogout(): Promise<void> {
         <div class="app-layout__user">
           <el-tag :type="roleTagType" effect="plain">{{ roleLabel }}</el-tag>
           <span class="app-layout__username">{{ auth.user?.username }}</span>
+          <el-button text :icon="Lock" @click="changePasswordVisible = true">
+            修改密码
+          </el-button>
           <el-button text :icon="SwitchButton" @click="handleLogout">
             退出
           </el-button>
@@ -119,6 +126,8 @@ async function handleLogout(): Promise<void> {
         <router-view />
       </el-main>
     </el-container>
+
+    <ChangePasswordDialog v-model="changePasswordVisible" />
   </el-container>
 </template>
 
@@ -188,6 +197,18 @@ async function handleLogout(): Promise<void> {
     padding: 0;
     overflow: auto;
     background: var(--gws-bg-page);
+  }
+}
+
+@media (max-width: 768px) {
+  .app-layout {
+    &__header {
+      padding: 0 var(--gws-space-4);
+    }
+
+    &__username {
+      display: none;
+    }
   }
 }
 </style>

@@ -47,9 +47,13 @@ pnpm install
    | `GWS_DATABASE_URL` | `database.url` | |
    | `GWS_AUTH_JWT_SECRET` | `auth.jwtSecret` | |
    | `GWS_SECURITY_APP_MASTER_KEY` | `security.appMasterKey` | |
-   | `GWS_SECURITY_ALLOW_INSECURE_NOTIFY_URL` | `security.allowInsecureNotifyUrl` | 默认 `false`；仅本地调试可设 `true` 放开 `http://` |
+   | `GWS_ALLOW_INSECURE_NOTIFY_URL`（别名 `GWS_SECURITY_ALLOW_INSECURE_NOTIFY_URL`） | `security.allowInsecureNotifyUrl` | 前后端共用：是否允许 `http://` 的 `notify_url`，默认 `false`（仅 `https://`）；前端构建时由 `vite.config.ts` 注入同一策略，改后需重新构建前端并重启服务端。仅本地/内网调试可设 `true` |
+   | `GWS_ALLOW_PRIVATE_IP_NOTIFY_URL`（别名 `GWS_SECURITY_ALLOW_PRIVATE_IP_NOTIFY_URL`） | `security.allowPrivateIpNotifyUrl` | 前后端共用：是否允许指向本机/内网地址的 `notify_url`（含域名解析到内网，解析失败仍拒绝），默认 `false`。⚠️ 生产保持 `false`（SSRF/元数据地址风险），仅本地/内网调试开启 |
    | `GWS_SERVER_PORT` | — | 仅前端 dev 代理使用（见下） |
    | `GWS_WEB_PORT` | — | 仅前端 dev server 端口 |
+   | `GWS_WEB_HOST` | — | 前端 dev server 监听地址，默认 `0.0.0.0`（允许内网 IP 访问）；仅本机访问设 `localhost` |
+   | `GWS_WEB_HTTPS` / `GWS_WEB_HTTPS_CERT` / `GWS_WEB_HTTPS_KEY` | — | 默认 `false`（http 提供 dev server）；设 `true` 时后两项必填（证书/私钥路径） |
+   | `VITE_ALLOW_HTTP_NOTIFY_URL` / `VITE_ALLOW_PRIVATE_IP_NOTIFY_URL` | — | 已弃用兼容：仅 `apps/web/.env` 中显式设置时覆盖前端表单策略（服务端不读取，两端可能不一致）；新配置请只改上面两行共享配置，迁移后删除本行变量，见 `apps/web/.env.example` |
    | `ADMIN_USERNAME` / `ADMIN_INITIAL_PASSWORD` | — | 仅 `db:seed` 使用 |
 
    生成强随机密钥：`openssl rand -hex 32`（`appMasterKey` / `jwtSecret` 均可用）。

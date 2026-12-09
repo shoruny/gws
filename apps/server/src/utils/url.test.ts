@@ -6,9 +6,15 @@ import {
   type ResolvedAddress,
 } from './url'
 import { publicTestResolver } from './url-test-resolver'
+import { resetConfigCache } from '@gws/config'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const INSECURE_DISALLOWED = { allowInsecure: false }
 const INSECURE_ALLOWED = { allowInsecure: true }
+const PRIVATE_ALLOWED = { allowInsecure: false, allowPrivateIp: true }
+const HTTP_AND_PRIVATE_ALLOWED = { allowInsecure: true, allowPrivateIp: true }
 
 /** 单测专用假 DNS：默认把所有主机名解析到公网示例 IP（93.184.216.34）。 */
 const PUBLIC_V4: ResolvedAddress[] = [{ address: '93.184.216.34', family: 4 }]
@@ -109,6 +115,15 @@ describe('validateNotifyUrl 字面量黑名单', () => {
     ).toBe(false)
   })
 
+  test('allowInsecure 单独开启时仍拒绝内网地址（两开关独立）', async () => {
+    expect(
+      await isValidNotifyUrl('http://192.168.1.10/hook', {
+        allowInsecure: true,
+        allowPrivateIp: false,
+      }),
+    ).toBe(false)
+  })
+
   test('拒绝格式无效或缺少主机名的地址', async () => {
     expect(await isValidNotifyUrl('not-a-url', INSECURE_DISALLOWED)).toBe(false)
     expect(await isValidNotifyUrl('https:///hook', INSECURE_DISALLOWED)).toBe(false)
@@ -202,5 +217,107 @@ describe('validateNotifyUrl DNS 解析校验（S29.1）', () => {
     expect(
       await validateNotifyUrl('https://api.example.com/webhook/notify', INSECURE_DISALLOWED),
     ).toBe('https://api.example.com/webhook/notify')
+  })
+})
+
+describe('validateNotifyUrl 内网放行（allowPrivateIp）', () => {
+  test('allowPrivateIp 时允许本机与内网字面量、单标签主机名', async () => {
+    for (const url of [
+      'https://localhost/hook',
+      'https://api.localhost/hook',
+      'https://127.0.0.1/hook',
+      'https://192.168.1.10/hook',
+      'https://10.1.2.3/hook',
+      'https://[fd12:3456::1]/hook',
+      'https://intranet/hook',
+    ]) {
+      expect(await isValidNotifyUrl(url, PRIVATE_ALLOWED)).toBe(true)
+    }
+  })
+
+  test('allowPrivateIp 单独开启时仍拒绝 http（两开关独立）', async () => {
+    expect(await isValidNotifyUrl('http://192.168.1.10/hook', PRIVATE_ALLOWED)).toBe(false)
+    expect(await isValidNotifyUrl('http://192.168.1.10/hook', HTTP_AND_PRIVATE_ALLOWED)).toBe(true)
+    expect(await isValidNotifyUrl('http://example.com/hook', HTTP_AND_PRIVATE_ALLOWED)).toBe(true)
+  })
+
+  test('allowPrivateIp 时允许域名解析到内网，解析失败仍拒绝', async () => {
+    useResolver({
+      'intranet.example.net': [{ address: '10.9.8.7', family: 4 }],
+    })
+    expect(await isValidNotifyUrl('https://intranet.example.net/hook', PRIVATE_ALLOWED)).toBe(
+      true,
+    )
+
+    setNotifyUrlResolver(async (host) => {
+      if (host === 'nx.example.net') throw new Error('ENOTFOUND')
+      return PUBLIC_V4
+    })
+    expect(await isValidNotifyUrl('https://nx.example.net/hook', PRIVATE_ALLOWED)).toBe(false)
+  })
+})
+
+describe('validateNotifyUrl 默认策略来自共享配置', () => {
+  test('未传选项时读取 GWS_ALLOW_INSECURE_NOTIFY_URL / GWS_ALLOW_PRIVATE_IP_NOTIFY_URL', async () => {
+    const envKeys = [
+      'GWS_ALLOW_INSECURE_NOTIFY_URL',
+      'GWS_SECURITY_ALLOW_INSECURE_NOTIFY_URL',
+      'GWS_ALLOW_PRIVATE_IP_NOTIFY_URL',
+      'GWS_SECURITY_ALLOW_PRIVATE_IP_NOTIFY_URL',
+    ] as const
+    const previous = new Map(envKeys.map((key) => [key, process.env[key]]))
+    const previousConfigPath = process.env.GWS_CONFIG_PATH
+    // 自带最小合法 config.yaml，避免本测试依赖工作区现有的 packages/config/config.yaml
+    const tempDir = mkdtempSync(join(tmpdir(), 'gws-url-policy-'))
+    const tempConfigPath = join(tempDir, 'config.yaml')
+    writeFileSync(
+      tempConfigPath,
+      [
+        'server:',
+        '  port: 3000',
+        '  corsOrigin: http://localhost:5173',
+        'database:',
+        '  url: postgresql://user:pass@localhost:5432/gws',
+        '  debug: false',
+        'auth:',
+        '  jwtSecret: test-secret-at-least-32-characters-long',
+        '  accessTokenTtl: 2h',
+        'security:',
+        `  appMasterKey: '${'0'.repeat(64)}'`,
+        '  allowInsecureNotifyUrl: false',
+        '  allowPrivateIpNotifyUrl: false',
+        'web:',
+        '  apiBaseUrl: /api/v1',
+        '',
+      ].join('\n'),
+    )
+    process.env.GWS_CONFIG_PATH = tempConfigPath
+    process.env.GWS_ALLOW_INSECURE_NOTIFY_URL = 'true'
+    process.env.GWS_ALLOW_PRIVATE_IP_NOTIFY_URL = 'true'
+    delete process.env.GWS_SECURITY_ALLOW_INSECURE_NOTIFY_URL
+    delete process.env.GWS_SECURITY_ALLOW_PRIVATE_IP_NOTIFY_URL
+    resetConfigCache()
+
+    try {
+      // http + 内网字面量仅在两个共享开关都开启时通过
+      expect(await isValidNotifyUrl('http://192.168.1.10/hook')).toBe(true)
+      expect(await validateNotifyUrl('http://example.com/hook')).toBe('http://example.com/hook')
+    } finally {
+      for (const key of envKeys) {
+        const value = previous.get(key)
+        if (value === undefined) {
+          delete process.env[key]
+        } else {
+          process.env[key] = value
+        }
+      }
+      if (previousConfigPath === undefined) {
+        delete process.env.GWS_CONFIG_PATH
+      } else {
+        process.env.GWS_CONFIG_PATH = previousConfigPath
+      }
+      resetConfigCache()
+      rmSync(tempDir, { recursive: true, force: true })
+    }
   })
 })

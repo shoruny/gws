@@ -70,7 +70,7 @@ function loadEnvFiles(): void {
   }
 }
 
-function findConfigFile(): string {
+function findConfigFile(required: boolean): string | null {
   const explicit = process.env.GWS_CONFIG_PATH
   if (explicit) {
     const path = isAbsolute(explicit) ? explicit : resolve(process.cwd(), explicit)
@@ -91,10 +91,28 @@ function findConfigFile(): string {
     if (existsSync(candidate)) return candidate
   }
 
+  if (!required) return null
+
   throw new ConfigError(
     `未找到配置文件 config.yaml。请先从模板复制一份：\n` +
       `  cp ${resolve(PACKAGE_ROOT, 'config.example.yaml')} ${resolve(PACKAGE_ROOT, CONFIG_FILE_NAME)}`,
   )
+}
+
+function readConfigFile(configPath: string): unknown {
+  let fileConfig: unknown
+  try {
+    fileConfig = parseYaml(readFileSync(configPath, 'utf8'))
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new ConfigError(`配置文件解析失败（${configPath}）：${message}`)
+  }
+
+  if (fileConfig !== null && fileConfig !== undefined && !isPlainObject(fileConfig)) {
+    throw new ConfigError(`配置文件格式错误（${configPath}）：根节点必须是对象`)
+  }
+
+  return fileConfig
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -160,13 +178,37 @@ function buildEnvOverrides(): Record<string, unknown> {
   apply(['auth', 'jwtSecret'], ['GWS_JWT_SECRET', 'JWT_SECRET'])
   apply(['auth', 'accessTokenTtl'], ['GWS_ACCESS_TOKEN_TTL', 'ACCESS_TOKEN_TTL'])
   apply(['security', 'appMasterKey'], ['GWS_APP_MASTER_KEY', 'APP_MASTER_KEY'])
-  apply(['security', 'allowInsecureNotifyUrl'], ['GWS_ALLOW_INSECURE_NOTIFY_URL'], parseBoolean)
+  apply(
+    ['security', 'allowInsecureNotifyUrl'],
+    ['GWS_ALLOW_INSECURE_NOTIFY_URL', 'GWS_SECURITY_ALLOW_INSECURE_NOTIFY_URL'],
+    parseBoolean,
+  )
+  apply(
+    ['security', 'allowPrivateIpNotifyUrl'],
+    ['GWS_ALLOW_PRIVATE_IP_NOTIFY_URL', 'GWS_SECURITY_ALLOW_PRIVATE_IP_NOTIFY_URL'],
+    parseBoolean,
+  )
   apply(['web', 'apiBaseUrl'], ['GWS_WEB_API_BASE_URL'])
 
   return overrides
 }
 
 let cachedConfig: AppConfig | null = null
+
+/** 默认值 < config.yaml < 环境变量 深度合并后的原始配置（尚未做完整 schema 校验）。 */
+function loadMergedConfig(requiredFile: boolean): {
+  merged: Record<string, unknown>
+  configPath: string | null
+} {
+  loadEnvFiles()
+
+  const configPath = findConfigFile(requiredFile)
+  const fileConfig = configPath ? readConfigFile(configPath) : null
+
+  const fileConfigObject = isPlainObject(fileConfig) ? fileConfig : {}
+  const merged = deepMerge(configDefaults, deepMerge(fileConfigObject, buildEnvOverrides()))
+  return { merged, configPath }
+}
 
 /**
  * 加载并校验配置。结果会被缓存；传 `true` 可强制重新加载（测试用）。
@@ -176,24 +218,7 @@ let cachedConfig: AppConfig | null = null
 export function loadConfig(reload = false): AppConfig {
   if (cachedConfig && !reload) return cachedConfig
 
-  loadEnvFiles()
-
-  const configPath = findConfigFile()
-  const fileContent = readFileSync(configPath, 'utf8')
-
-  let fileConfig: unknown
-  try {
-    fileConfig = parseYaml(fileContent)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    throw new ConfigError(`配置文件解析失败（${configPath}）：${message}`)
-  }
-
-  if (fileConfig !== null && fileConfig !== undefined && !isPlainObject(fileConfig)) {
-    throw new ConfigError(`配置文件格式错误（${configPath}）：根节点必须是对象`)
-  }
-
-  const merged = deepMerge(configDefaults, deepMerge(fileConfig ?? {}, buildEnvOverrides()))
+  const { merged, configPath } = loadMergedConfig(true)
   const parsed = configSchema.safeParse(merged)
 
   if (!parsed.success) {
@@ -205,6 +230,44 @@ export function loadConfig(reload = false): AppConfig {
 
   cachedConfig = parsed.data
   return cachedConfig
+}
+
+/** 前后端共用的 `notify_url` 策略开关（与 `@gws/shared` 的 `NotifyUrlPolicy` 同形）。 */
+export interface NotifyUrlPolicy {
+  /** 是否允许 `http://`（`security.allowInsecureNotifyUrl`）。 */
+  allowHttp: boolean
+  /** 是否允许本机/内网地址（`security.allowPrivateIpNotifyUrl`）。 */
+  allowPrivateIp: boolean
+}
+
+const notifyUrlPolicySchema = configSchema.pick({ security: true }).transform((config) => ({
+  allowHttp: config.security.allowInsecureNotifyUrl,
+  allowPrivateIp: config.security.allowPrivateIpNotifyUrl,
+}))
+
+/**
+ * 轻量读取 `notify_url` 策略：与 `loadConfig()` 共用同一套
+ * 默认值 / config.yaml / 环境变量合并逻辑，但不校验数据库、JWT 等无关必填项，
+ * 也不要求 config.yaml 存在（缺失时仅默认值与环境变量生效）。
+ *
+ * 供 `apps/web/vite.config.ts` 在构建时注入前端校验开关，确保前后端共用一份配置；
+ * 服务端仍通过 `loadConfig().security.*` 读取同一来源。每次调用都重新读取，
+ * 不使用 `loadConfig()` 的缓存。
+ */
+export function loadNotifyUrlPolicy(): NotifyUrlPolicy {
+  const { merged, configPath } = loadMergedConfig(false)
+  const parsed = notifyUrlPolicySchema.safeParse(merged)
+
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .map((issue) => `  - ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+      .join('\n')
+    throw new ConfigError(
+      `notify_url 策略配置校验失败（${configPath ?? 'config.yaml 不存在，使用默认值/环境变量'}）：\n${details}`,
+    )
+  }
+
+  return parsed.data
 }
 
 /** 清除配置缓存，下次调用 `loadConfig()` 时重新读取文件与环境变量。 */

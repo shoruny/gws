@@ -32,8 +32,15 @@ auth:
 security:
   # AES-256-GCM 主密钥，32 字节 Base64 或 64 位 Hex（环境变量：GWS_APP_MASTER_KEY 或 APP_MASTER_KEY）
   appMasterKey: CHANGE_ME_TO_32_BYTE_BASE64_OR_HEX
-  # 仅本地开发可设为 true 以允许 http:// 的 notify_url（环境变量：GWS_ALLOW_INSECURE_NOTIFY_URL）
+  # 是否允许 http:// 的 notify_url，前后端共用：前端构建时由 vite.config.ts
+  # 读取同一配置注入表单校验（改后需重新构建前端并重启服务端）。
+  # 仅本地/内网调试可设为 true（环境变量：GWS_ALLOW_INSECURE_NOTIFY_URL）
   allowInsecureNotifyUrl: false
+  # 是否允许指向本机/内网地址的 notify_url（localhost、127.0.0.1、192.168.x.x 等；
+  # 含域名解析到内网的情形，但域名解析失败仍拒绝），前后端共用、改后同上。
+  # ⚠️ 生产环境保持 false：开启后存在 SSRF / 云元数据地址访问风险。
+  # （环境变量：GWS_ALLOW_PRIVATE_IP_NOTIFY_URL）
+  allowPrivateIpNotifyUrl: false
 
 web:
   # 前端请求 API 的基础路径（环境变量：GWS_WEB_API_BASE_URL）
