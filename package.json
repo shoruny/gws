@@ -11,9 +11,10 @@
   "scripts": {
     "dev:https": "node scripts/dev-gateway.mjs",
     "dev:services": "pnpm --parallel --filter @gws/server --filter @gws/web dev",
-    "dev": "concurrently -n \"HTTPS,SERVER,WEB\" -c \"green,yellow,blue\" \"pnpm dev:https\" \"pnpm dev:services\"",
+    "dev": "concurrently -n \"HTTPS,SERVER,WEB,WS\" -c \"green,yellow,blue,cyan\" \"pnpm dev:https\" \"pnpm dev:services\" \"pnpm dev:ws\"",
     "dev:server": "pnpm --filter @gws/server dev",
     "dev:web": "pnpm --filter @gws/web dev",
+    "dev:ws": "cargo run --manifest-path apps/ws/Cargo.toml",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",

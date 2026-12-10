@@ -18,6 +18,13 @@ const viteProxy = createProxyMiddleware({
   ws: true,
 });
 
+// 3. Rust WebSocket 服务代理 (apps/ws，默认监听 8081)
+const wsProxy = createProxyMiddleware({
+  target: 'http://127.0.0.1:8081',
+  changeOrigin: true,
+  ws: true,
+});
+
 const server = https.createServer(sslOptions, (req, res) => {
   const url = req.url || '/';
 
@@ -26,11 +33,20 @@ const server = https.createServer(sslOptions, (req, res) => {
     return apiProxy(req, res);
   }
 
+  // apps/ws 的 WebSocket 升级入口
+  if (url === '/ws' || url.startsWith('/ws/') || url.startsWith('/ws?')) {
+    return wsProxy(req, res);
+  }
+
   return viteProxy(req, res);
 });
 
-// 将所有 WebSocket 升级请求（Vite HMR）转发给 Vite
+// 将所有 WebSocket 升级请求转发：/ws 交给 apps/ws，其余（Vite HMR）交给 Vite
 server.on('upgrade', (req, socket, head) => {
+  const url = req.url || '/';
+  if (url === '/ws' || url.startsWith('/ws/') || url.startsWith('/ws?')) {
+    return wsProxy.upgrade(req, socket, head);
+  }
   return viteProxy.upgrade(req, socket, head);
 });
 
@@ -38,5 +54,6 @@ const PORT = 443;
 server.listen(PORT, () => {
   console.log(`\n🚀 开发网关已启动: https://192.168.123.10`);
   console.log(`   ├─ /api/*  -> http://127.0.0.1:3000`);
+  console.log(`   ├─ /ws*    -> ws://127.0.0.1:8081`);
   console.log(`   └─ /*      -> https://localhost:${PORT}/`);
 });
