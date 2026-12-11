@@ -156,7 +156,13 @@ async fn process_client_message(
             hub.join_room(kid, conn_id, current_room, &room, tx.clone())
                 .await;
             *current_room = room.clone();
-            send_server_message(tx, &ServerMessage::Joined { room: room.clone() });
+            send_server_message(
+                tx,
+                &ServerMessage::Joined {
+                    room: room.clone(),
+                    current_room: current_room.clone(),
+                },
+            );
         }
         Ok(ClientMessage::Leave { room: _requested }) => {
             // 计划书约定 leave 的 room 仅作校验/忽略：无论传或不传，统一回大厅。
@@ -165,7 +171,8 @@ async fn process_client_message(
             send_server_message(
                 tx,
                 &ServerMessage::Left {
-                    room: DEFAULT_ROOM.to_string(),
+                    room: current_room.clone(),
+                    current_room: current_room.clone(),
                 },
             );
         }
@@ -340,7 +347,8 @@ mod tests {
         assert_eq!(
             recv_server_message(&mut conn_a.2),
             ServerMessage::Joined {
-                room: "room1".to_string()
+                room: "room1".to_string(),
+                current_room: "room1".to_string(),
             }
         );
 
@@ -381,7 +389,8 @@ mod tests {
         assert_eq!(
             recv_server_message(&mut conn_a.2),
             ServerMessage::Left {
-                room: "Lobby".to_string()
+                room: "Lobby".to_string(),
+                current_room: "Lobby".to_string(),
             }
         );
 
@@ -416,7 +425,8 @@ mod tests {
         assert_eq!(
             recv_server_message(&mut conn_a.2),
             ServerMessage::Joined {
-                room: "room1".to_string()
+                room: "room1".to_string(),
+                current_room: "room1".to_string(),
             }
         );
         process_client_message(
@@ -432,7 +442,8 @@ mod tests {
         assert_eq!(
             recv_server_message(&mut conn_a.2),
             ServerMessage::Left {
-                room: "Lobby".to_string()
+                room: "Lobby".to_string(),
+                current_room: "Lobby".to_string(),
             }
         );
     }

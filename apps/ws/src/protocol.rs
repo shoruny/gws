@@ -66,11 +66,15 @@ pub enum ServerMessage {
     Joined {
         /// 实际加入的房间名。
         room: String,
+        /// 操作完成后连接所在的当前房间名（与 `room` 相同，显式回显便于客户端直接同步当前房间状态）。
+        current_room: String,
     },
     /// 已离开并回到大厅（或已离开指定房间）的回执。
     Left {
         /// 离开后所在（通常为大厅）的房间名。
         room: String,
+        /// 操作完成后连接所在的当前房间名（回到大厅时为 `"Lobby"`）。
+        current_room: String,
     },
     /// 房间内广播的业务消息（含发送者本人，Echo）。
     Message {
@@ -271,22 +275,24 @@ mod tests {
 
     #[test]
     fn server_messages_serialize_like_plan_examples() {
-        // joined 回执。
+        // joined 回执（带操作后的当前房间 current_room）。
         let joined = ServerMessage::Joined {
             room: "room-101".to_string(),
+            current_room: "room-101".to_string(),
         };
         assert_eq!(
             serde_json::to_string(&joined).unwrap(),
-            r#"{"type":"joined","room":"room-101"}"#
+            r#"{"type":"joined","room":"room-101","current_room":"room-101"}"#
         );
 
-        // left 回执。
+        // left 回执（带操作后的当前房间 current_room，此时为大厅）。
         let left = ServerMessage::Left {
             room: "Lobby".to_string(),
+            current_room: "Lobby".to_string(),
         };
         assert_eq!(
             serde_json::to_string(&left).unwrap(),
-            r#"{"type":"left","room":"Lobby"}"#
+            r#"{"type":"left","room":"Lobby","current_room":"Lobby"}"#
         );
 
         // Echo 广播消息（与计划书示例逐字一致，payload 无 jsonrpc）。
@@ -312,15 +318,17 @@ mod tests {
         // 服务端消息同样可反序列化（便于测试与调试），往返不变。
         for (text, expected) in [
             (
-                r#"{"type":"joined","room":"room-101"}"#,
+                r#"{"type":"joined","room":"room-101","current_room":"room-101"}"#,
                 ServerMessage::Joined {
                     room: "room-101".to_string(),
+                    current_room: "room-101".to_string(),
                 },
             ),
             (
-                r#"{"type":"left","room":"Lobby"}"#,
+                r#"{"type":"left","room":"Lobby","current_room":"Lobby"}"#,
                 ServerMessage::Left {
                     room: "Lobby".to_string(),
+                    current_room: "Lobby".to_string(),
                 },
             ),
             (
@@ -358,6 +366,14 @@ mod tests {
         // joined / left 缺少 room。
         assert!(serde_json::from_str::<ServerMessage>(r#"{"type":"joined"}"#).is_err());
         assert!(serde_json::from_str::<ServerMessage>(r#"{"type":"left"}"#).is_err());
+        // joined / left 缺少必填的 current_room（仅有 room 也不够）。
+        assert!(
+            serde_json::from_str::<ServerMessage>(r#"{"type":"joined","room":"room-101"}"#)
+                .is_err()
+        );
+        assert!(
+            serde_json::from_str::<ServerMessage>(r#"{"type":"left","room":"Lobby"}"#).is_err()
+        );
         // message 缺少 room 或 payload.method。
         assert!(serde_json::from_str::<ServerMessage>(
             r#"{"type":"message","payload":{"method":"chat.send"}}"#
